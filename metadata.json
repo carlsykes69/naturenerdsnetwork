@@ -1,0 +1,7 @@
+{
+  "name": "Nature Nerds Network",
+  "description": "A community-focused social networking platform for nature lovers, wildlife enthusiasts, and conservationists.",
+  "requestFramePermissions": [
+    "geolocation"
+  ]
+}
