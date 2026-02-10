@@ -1,79 +1,78 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { User, Conversation, Message } from '../types';
 
 interface DirectNotesProps {
   currentUser: User;
+  conversations: Conversation[];
+  onUpdateConversations: (convs: Conversation[]) => void;
 }
 
-const DirectNotes: React.FC<DirectNotesProps> = ({ currentUser }) => {
-  const [conversations] = useState<Conversation[]>([
-    {
-      id: 'c1',
-      participant: {
-        id: 'u2',
-        name: 'Fern Green',
-        avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Fern',
-        isOnline: true,
-        habitatSummary: '',
-        coverImage: ''
-      },
-      lastMessage: 'Check out this hawk I saw!',
-      unreadCount: 2,
-      messages: [
-        { id: 'm1', senderId: 'u2', text: `Hey ${currentUser.name.split(' ')[0]}!`, timestamp: '10:00 AM' },
-        { id: 'm2', senderId: currentUser.id, text: 'Hey Fern! What is up?', timestamp: '10:05 AM' },
-        { id: 'm3', senderId: 'u2', text: 'Check out this hawk I saw!', timestamp: '10:06 AM' },
-      ]
-    },
-    {
-      id: 'c2',
-      participant: {
-        id: 'u3',
-        name: 'Oakley Ridge',
-        avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Oakley',
-        isOnline: false,
-        habitatSummary: '',
-        coverImage: ''
-      },
-      lastMessage: 'Thanks for the book recommendation.',
-      unreadCount: 0,
-      messages: []
-    }
-  ]);
-
-  const [activeConversation, setActiveConversation] = useState<Conversation | null>(conversations[0]);
+const DirectNotes: React.FC<DirectNotesProps> = ({ currentUser, conversations, onUpdateConversations }) => {
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(conversations[0]?.id || null);
   const [newMessage, setNewMessage] = useState('');
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
+  const activeConversation = conversations.find(c => c.id === activeConversationId) || conversations[0] || null;
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [activeConversation?.messages]);
 
   const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newMessage.trim() || !activeConversation) return;
     
-    // In a real app, we would update state here.
+    const msg: Message = {
+      id: 'm-' + Date.now(),
+      senderId: currentUser.id,
+      text: newMessage.trim(),
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    };
+
+    const updatedConversations = conversations.map(conv => {
+      if (conv.id === activeConversation.id) {
+        return {
+          ...conv,
+          messages: [...conv.messages, msg],
+          lastMessage: msg.text,
+          unreadCount: 0
+        };
+      }
+      return conv;
+    });
+
+    onUpdateConversations(updatedConversations);
     setNewMessage('');
   };
 
   return (
-    <div className="h-[calc(100vh-160px)] bg-white rounded-3xl border border-emerald-100 shadow-xl overflow-hidden flex">
+    <div className="h-[calc(100vh-160px)] bg-white rounded-3xl border border-emerald-100 shadow-xl overflow-hidden flex animate-in fade-in duration-500">
       {/* Conversation List */}
-      <div className="w-80 border-r border-emerald-50 flex flex-col">
-        <div className="p-4 border-b border-emerald-50 flex items-center justify-between">
-          <h2 className="font-bold text-emerald-900">Direct Notes</h2>
-          <button className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-800 hover:bg-emerald-200">
+      <div className="w-80 border-r border-emerald-50 flex flex-col shrink-0">
+        <div className="p-4 border-b border-emerald-50 flex items-center justify-between bg-emerald-50/30">
+          <h2 className="font-bold text-emerald-900 text-sm uppercase tracking-widest">Direct Notes</h2>
+          <button 
+            className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-800 hover:bg-emerald-200 transition-all active:scale-90"
+            onClick={() => alert("Searching for nerds in your area...")}
+          >
             ➕
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto custom-scrollbar">
+        <div className="flex-1 overflow-y-auto custom-scrollbar bg-white">
           {conversations.map(conv => (
             <button
               key={conv.id}
-              onClick={() => setActiveConversation(conv)}
-              className={`w-full flex items-center gap-3 p-4 hover:bg-emerald-50 transition-colors text-left border-b border-emerald-50/50 ${activeConversation?.id === conv.id ? 'bg-emerald-50 border-r-4 border-r-emerald-600' : ''}`}
+              onClick={() => setActiveConversationId(conv.id)}
+              className={`w-full flex items-center gap-3 p-4 hover:bg-emerald-50 transition-colors text-left border-b border-emerald-50/50 relative ${activeConversation?.id === conv.id ? 'bg-emerald-50' : ''}`}
             >
+              {activeConversation?.id === conv.id && (
+                <div className="absolute left-0 top-0 bottom-0 w-1 bg-emerald-600"></div>
+              )}
               <div className="relative shrink-0">
-                <img src={conv.participant.avatar} alt="" className="w-12 h-12 rounded-full border border-emerald-100 bg-white" />
+                <img src={conv.participant.avatar} alt="" className="w-12 h-12 rounded-full border border-emerald-100 bg-emerald-50" />
                 {conv.participant.isOnline && (
-                  <div className="absolute bottom-0 right-0 w-3 h-3 bg-green-500 rounded-full border-2 border-white"></div>
+                  <div className="absolute bottom-0.5 right-0.5 w-3 h-3 bg-green-500 rounded-full border-2 border-white"></div>
                 )}
               </div>
               <div className="flex-1 overflow-hidden">
@@ -85,69 +84,94 @@ const DirectNotes: React.FC<DirectNotesProps> = ({ currentUser }) => {
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-emerald-500 truncate">{conv.lastMessage}</p>
+                <p className="text-xs text-emerald-500 truncate italic">{conv.lastMessage}</p>
               </div>
             </button>
           ))}
+          {conversations.length === 0 && (
+            <div className="p-12 text-center text-emerald-200 space-y-4">
+              <span className="text-4xl block">📬</span>
+              <p className="text-[10px] font-black uppercase tracking-widest">No Active Nestlings</p>
+            </div>
+          )}
         </div>
       </div>
 
       {/* Chat Area */}
       {activeConversation ? (
-        <div className="flex-1 flex flex-col bg-emerald-50/20">
-          <div className="p-4 bg-white border-b border-emerald-50 flex items-center justify-between">
+        <div className="flex-1 flex flex-col bg-emerald-50/10">
+          <div className="p-4 bg-white border-b border-emerald-50 flex items-center justify-between shadow-sm relative z-10">
             <div className="flex items-center gap-3">
-              <img src={activeConversation.participant.avatar} alt="" className="w-10 h-10 rounded-full border border-emerald-100" />
+              <img src={activeConversation.participant.avatar} alt="" className="w-10 h-10 rounded-full border border-emerald-100 bg-emerald-50" />
               <div>
                 <h3 className="font-bold text-emerald-900 text-sm">{activeConversation.participant.name}</h3>
-                <p className="text-[10px] text-green-500 font-bold uppercase tracking-widest">
-                  {activeConversation.participant.isOnline ? 'Active Now' : 'Last seen recently'}
+                <p className="text-[10px] text-green-500 font-black uppercase tracking-widest flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse"></span>
+                  Live in Habitat
                 </p>
               </div>
             </div>
             <div className="flex gap-2">
-              <button className="p-2 hover:bg-emerald-50 rounded-lg text-emerald-800" title="Start a Call">📞</button>
-              <button className="p-2 hover:bg-emerald-50 rounded-lg text-emerald-800" title="Species Info">📖</button>
+              <button className="w-9 h-9 rounded-xl hover:bg-emerald-50 flex items-center justify-center text-emerald-800 transition-colors" title="Audio call">📞</button>
+              <button className="w-9 h-9 rounded-xl hover:bg-emerald-50 flex items-center justify-center text-emerald-800 transition-colors" title="Sighting data">📊</button>
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-6 space-y-4 custom-scrollbar">
+          <div className="flex-1 overflow-y-auto p-6 space-y-4 custom-scrollbar flex flex-col bg-white/50">
+            <div className="text-center py-6">
+              <span className="px-4 py-1.5 bg-emerald-900/5 text-emerald-400 text-[9px] font-black uppercase tracking-[0.2em] rounded-full border border-emerald-900/5">
+                Habitat Archive Initialized
+              </span>
+            </div>
+            
             {activeConversation.messages.map(msg => (
-              <div key={msg.id} className={`flex ${msg.senderId === currentUser.id ? 'justify-end' : 'justify-start'}`}>
-                <div className={`max-w-[70%] p-4 rounded-2xl shadow-sm text-sm ${msg.senderId === currentUser.id ? 'bg-emerald-900 text-white rounded-br-none' : 'bg-white text-emerald-900 rounded-bl-none border border-emerald-50'}`}>
+              <div key={msg.id} className={`flex ${msg.senderId === currentUser.id ? 'justify-end' : 'justify-start'} animate-in slide-in-from-bottom-2`}>
+                <div className={`max-w-[80%] p-4 rounded-[1.5rem] shadow-sm text-sm leading-relaxed ${msg.senderId === currentUser.id ? 'bg-emerald-900 text-white rounded-br-none' : 'bg-white text-emerald-900 rounded-bl-none border border-emerald-50'}`}>
                   <p>{msg.text}</p>
-                  <p className={`text-[9px] mt-1 ${msg.senderId === currentUser.id ? 'text-emerald-300' : 'text-emerald-400'}`}>
-                    {msg.timestamp}
-                  </p>
+                  <div className={`text-[8px] mt-2 font-bold uppercase tracking-widest flex items-center gap-1 opacity-60 ${msg.senderId === currentUser.id ? 'text-emerald-100' : 'text-emerald-400'}`}>
+                    <span>{msg.timestamp}</span>
+                    <span>•</span>
+                    <span>{msg.senderId === currentUser.id ? 'Local Vault' : 'Received'}</span>
+                  </div>
                 </div>
               </div>
             ))}
-            <div className="flex items-center gap-2 text-[10px] text-emerald-400 font-bold animate-pulse">
-              <span>🌿</span> Fern is typing...
-            </div>
+            <div ref={chatEndRef} />
           </div>
 
-          <div className="p-4 bg-white border-t border-emerald-50">
-            <form onSubmit={handleSendMessage} className="flex gap-3">
-              <button type="button" className="text-2xl hover:scale-110 transition-transform">📸</button>
+          <div className="p-4 bg-white border-t border-emerald-50 shadow-[0_-4px_10px_rgba(0,0,0,0.02)]">
+            <form onSubmit={handleSendMessage} className="flex gap-3 items-center">
+              <button type="button" className="w-10 h-10 bg-emerald-50 text-emerald-700 rounded-xl hover:bg-emerald-900 hover:text-white transition-all text-xl flex items-center justify-center">📷</button>
               <input 
                 type="text" 
                 value={newMessage}
                 onChange={(e) => setNewMessage(e.target.value)}
-                placeholder="Write a Direct Note..." 
-                className="flex-1 bg-emerald-50 rounded-full px-6 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none border-none"
+                placeholder="Etch a message in the Archive..." 
+                className="flex-1 bg-emerald-50/50 rounded-2xl px-6 py-3.5 text-sm focus:ring-2 focus:ring-emerald-500/20 focus:bg-white outline-none border border-emerald-50 transition-all"
               />
-              <button type="submit" className="bg-emerald-900 text-white px-6 py-2 rounded-full font-bold hover:bg-emerald-800 transition-colors">
+              <button 
+                type="submit" 
+                disabled={!newMessage.trim()}
+                className="bg-emerald-900 text-white px-8 py-3.5 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-emerald-800 disabled:opacity-30 transition-all shadow-xl shadow-emerald-900/10 active:scale-95"
+              >
                 Send
               </button>
             </form>
           </div>
         </div>
       ) : (
-        <div className="flex-1 flex flex-col items-center justify-center text-center p-12 bg-emerald-50/10">
-          <div className="text-6xl mb-6">📬</div>
-          <h3 className="text-2xl font-bold text-emerald-900">Your Nest for Conversations</h3>
-          <p className="text-emerald-700 max-w-sm">Select a fellow nerd from the list to start a private chat room about your latest sightings.</p>
+        <div className="flex-1 flex flex-col items-center justify-center text-center p-12 bg-emerald-50/20 space-y-6">
+          <div className="w-24 h-24 bg-white rounded-[2rem] shadow-2xl flex items-center justify-center text-6xl animate-bounce">📬</div>
+          <div className="space-y-2">
+            <h3 className="text-3xl font-bold text-emerald-900 font-serif italic">The Direct Note Nest</h3>
+            <p className="text-emerald-700 max-w-sm mx-auto font-medium">Connect one-on-one with fellow observers. Your conversations are secured in your local Sanctuary Vault.</p>
+          </div>
+          <button 
+            className="px-8 py-3 bg-emerald-900 text-white rounded-2xl font-bold shadow-xl hover:bg-emerald-800 transition-all active:scale-95"
+            onClick={() => alert("Try chatting with Fern Green!")}
+          >
+            Start Observing Together
+          </button>
         </div>
       )}
     </div>

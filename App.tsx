@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { PageType, User, Sighting, FieldNote, Book, DB_NAME, STORE_NAME } from './types';
+import { PageType, User, Sighting, FieldNote, Book, Conversation, DB_NAME, STORE_NAME } from './types';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
 import ActiveNerdsSidebar from './components/ActiveNerdsSidebar';
@@ -63,6 +63,7 @@ const STORAGE_KEYS = {
   SIGHTINGS: 'nnn_sightings_v3',
   FIELD_NOTES: 'nnn_fieldNotes_v3',
   BOOKS: 'nnn_books_v3',
+  CONVERSATIONS: 'nnn_conversations_v3',
   ONBOARDED: 'nnn_hasOnboarded_v3'
 };
 
@@ -117,6 +118,7 @@ const App: React.FC = () => {
   const [allSightings, setAllSightings] = useState<Sighting[]>([]);
   const [allFieldNotes, setAllFieldNotes] = useState<FieldNote[]>([]);
   const [allBooks, setAllBooks] = useState<Book[]>([]);
+  const [allConversations, setAllConversations] = useState<Conversation[]>([]);
 
   // --- Initial Load from IndexedDB ---
   useEffect(() => {
@@ -126,6 +128,7 @@ const App: React.FC = () => {
       const savedSightings = await dbGet(STORAGE_KEYS.SIGHTINGS);
       const savedFieldNotes = await dbGet(STORAGE_KEYS.FIELD_NOTES);
       const savedBooks = await dbGet(STORAGE_KEYS.BOOKS);
+      const savedConversations = await dbGet(STORAGE_KEYS.CONVERSATIONS);
       const savedOnboarded = await dbGet(STORAGE_KEYS.ONBOARDED);
 
       if (savedUser) setCurrentUser(savedUser);
@@ -135,10 +138,43 @@ const App: React.FC = () => {
       if (savedBooks) setAllBooks(savedBooks);
       if (savedOnboarded !== null) setHasOnboarded(savedOnboarded);
       
+      // Default conversations if none exist
+      if (savedConversations && savedConversations.length > 0) {
+        setAllConversations(savedConversations);
+      } else {
+        setAllConversations([
+          {
+            id: 'c1',
+            participant: {
+              id: 'u-fern',
+              name: 'Fern Green',
+              avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Fern',
+              isOnline: true,
+              habitatSummary: '',
+              coverImage: ''
+            },
+            lastMessage: 'Welcome to the network!',
+            unreadCount: 0,
+            messages: [
+              { id: 'm-init', senderId: 'u-fern', text: 'Welcome to the network! Feel free to share your sightings.', timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }
+            ]
+          }
+        ]);
+      }
+      
       setDbReady(true);
     };
     loadData();
   }, []);
+
+  // Sync back to DB whenever states change
+  useEffect(() => { if (dbReady) dbSet(STORAGE_KEYS.USER, currentUser); }, [currentUser, dbReady]);
+  useEffect(() => { if (dbReady) dbSet(STORAGE_KEYS.JOINED, isJoined); }, [isJoined, dbReady]);
+  useEffect(() => { if (dbReady) dbSet(STORAGE_KEYS.SIGHTINGS, allSightings); }, [allSightings, dbReady]);
+  useEffect(() => { if (dbReady) dbSet(STORAGE_KEYS.FIELD_NOTES, allFieldNotes); }, [allFieldNotes, dbReady]);
+  useEffect(() => { if (dbReady) dbSet(STORAGE_KEYS.BOOKS, allBooks); }, [allBooks, dbReady]);
+  useEffect(() => { if (dbReady) dbSet(STORAGE_KEYS.CONVERSATIONS, allConversations); }, [allConversations, dbReady]);
+  useEffect(() => { if (dbReady) dbSet(STORAGE_KEYS.ONBOARDED, hasOnboarded); }, [hasOnboarded, dbReady]);
 
   useEffect(() => {
     if (navigator.storage && navigator.storage.estimate) {
@@ -148,14 +184,7 @@ const App: React.FC = () => {
         setEstimatedSpace(`${Math.round(used)}MB of ${Math.round(quota / 1024)}GB used`);
       });
     }
-  }, [allSightings]);
-
-  useEffect(() => { if (dbReady) dbSet(STORAGE_KEYS.USER, currentUser); }, [currentUser, dbReady]);
-  useEffect(() => { if (dbReady) dbSet(STORAGE_KEYS.JOINED, isJoined); }, [isJoined, dbReady]);
-  useEffect(() => { if (dbReady) dbSet(STORAGE_KEYS.SIGHTINGS, allSightings); }, [allSightings, dbReady]);
-  useEffect(() => { if (dbReady) dbSet(STORAGE_KEYS.FIELD_NOTES, allFieldNotes); }, [allFieldNotes, dbReady]);
-  useEffect(() => { if (dbReady) dbSet(STORAGE_KEYS.BOOKS, allBooks); }, [allBooks, dbReady]);
-  useEffect(() => { if (dbReady) dbSet(STORAGE_KEYS.ONBOARDED, hasOnboarded); }, [hasOnboarded, dbReady]);
+  }, [allSightings, allConversations]);
 
   const [friends, setFriends] = useState([
     { id: 'u-fern', name: 'Fern Green', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Fern', tag: 'Expert Birder', mutuals: 12 },
@@ -252,7 +281,13 @@ const App: React.FC = () => {
               {currentPage === 'habitat' && (
                 <Habitat user={currentUser} isNewUser={!hasOnboarded} onSave={(u) => { setCurrentUser(u); setHasOnboarded(true); }} onNavigate={navigate} />
               )}
-              {currentPage === 'direct-notes' && <DirectNotes currentUser={currentUser} />}
+              {currentPage === 'direct-notes' && (
+                <DirectNotes 
+                  currentUser={currentUser} 
+                  conversations={allConversations} 
+                  onUpdateConversations={(convs) => setAllConversations([...convs])}
+                />
+              )}
             </main>
             <Footer />
           </div>
